@@ -246,3 +246,29 @@ header .top{width:min(1480px,calc(100% - clamp(32px,5vw,88px)))}
 main .hero-copy{padding-left:max(clamp(16px,2.5vw,44px),calc((100vw - 1480px)/2))}
 main .section{padding:clamp(24px,2.5vw,40px) 0}
 @media(max-width:740px){header .top{width:calc(100% - 32px)}main .hero-copy{padding-left:16px}main .section{padding:22px 0}}
+
+.quote-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.quote-stat{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-top:3px solid #8aa65e;border-radius:12px;padding:14px}
+.quote-stat small,.quote-stat strong{display:block}
+.quote-stat strong{font-size:25px;color:var(--petrol);line-height:1.2}
+.quote-filters{display:grid;grid-template-columns:minmax(140px,1.6fr) minmax(100px,1fr) minmax(100px,1fr) auto auto;gap:10px;align-items:end;padding:14px;margin-bottom:14px}
+.workspace-quote-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.workspace-quote-card,.quote-option{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;min-width:0}
+.workspace-quote-card{box-shadow:0 4px 14px #123d460c}
+.workspace-quote-card h3{font-size:clamp(18px,1.7vw,25px);color:var(--petrol);margin:10px 0 4px;overflow-wrap:anywhere}
+.route-arrow{color:#719365}
+.workspace-quote-card p,.quote-option p,.quote-detail-head p{color:var(--muted);line-height:1.45}
+.quote-card-facts{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
+.quote-card-facts span{background:#e6eddb;color:var(--petrol);padding:4px 7px;border-radius:5px;font-size:12px}
+.quote-card-bottom{border-top:1px solid var(--line);padding-top:10px;display:flex;align-items:end;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.quote-card-bottom small,.quote-card-bottom strong{display:block}
+.quote-card-bottom strong{font-size:21px;color:var(--petrol)}
+.quote-empty{text-align:center;padding:clamp(20px,3vw,42px)}
+.quote-empty p{margin:8px auto 14px;max-width:520px;color:var(--muted)}
+.quote-pagination{display:flex;justify-content:space-between;align-items:center;margin:14px 0;gap:10px}
+.quote-options{display:grid;gap:8px;margin-top:12px}
+.quote-option{padding:12px}
+.quote-option p{font-size:14px;margin:4px 0 8px}
+.quote-detail-head{background:#e6eddb;border-radius:10px;padding:12px;margin:10px 0}
+@media(max-width:1050px){.workspace-quote-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.quote-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:740px){.quote-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.quote-stat{padding:10px;gap:7px}.quote-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-quote-grid{grid-template-columns:1fr}.quote-filters .field:first-child{grid-column:1/-1}}

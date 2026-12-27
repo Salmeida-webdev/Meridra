@@ -147,6 +147,63 @@ async function management(db,u,r,path,b){
  if(path==='/incidents'&&r.method==='POST'){allowed(['owner','admin','operations']);let title=str(b.title);if(!title)fail(400,'Título obrigatório.');await run(db,'INSERT INTO incidents VALUES(?,?,?,?,CURRENT_TIMESTAMP)',id(),title,str(b.status)||'investigando',str(b.detail,500));return {ok:true};}
  fail(404,'Operação não encontrada.');
 }
+// Operational quotes use the signed-in workspace and remain separate from API consumption.
+async function quoteWorkspace(db,u,r,url,env){
+ if(!['owner','admin','operations','manager','developer'].includes(u.role))fail(403,'Permissão insuficiente.');
+ const path=url.pathname, w=scope(u,'q.');
+ const verifyCompany=async cid=>{
+  if(cid===u.company_id&&await one(db,"SELECT id FROM companies WHERE id=? AND status='active'",cid))return cid;
+  if(globalRoles.includes(u.role)&&u.is_demo&&await one(db,"SELECT id FROM companies WHERE id=? AND is_demo=1 AND status='active'",cid))return cid;
+  fail(403,'Empresa fora do seu acesso.');
+ };
+ if(path==='/workspace/quotes'&&r.method==='GET'){
+  const p=url.searchParams,source=p.get('source')||'',status=p.get('status')||'',term=str(p.get('q'),100);
+  if(!['','operacional','api'].includes(source)||!['','aberta','selecionada','cancelada','calculada','sem_cobertura'].includes(status))fail(400,'Filtro inválido.');
+  const limit=25,offset=(Math.min(10000,Math.max(1,Math.floor(Number(p.get('page'))||1)))-1)*limit;
+  const cte=`WITH entries AS (
+   SELECT q.id,q.company_id,q.input,q.result,q.status,q.selected_carrier,q.created_at,q.expires_at,'operacional' AS source,c.name AS company_name,u.name AS origin_name
+   FROM operator_quotes q JOIN companies c ON c.id=q.company_id JOIN users u ON u.id=q.created_by WHERE ${w.sql}
+   UNION ALL
+   SELECT q.id,q.company_id,q.input,q.result,'calculada',NULL,q.created_at,0,'api',c.name,COALESCE(a.name,'Aplicação')
+   FROM quotes q JOIN companies c ON c.id=q.company_id LEFT JOIN apps a ON a.id=q.app_id WHERE ${w.sql}
+  ) `;
+  const filter=" WHERE (?='' OR source=?) AND (?='' OR status=?) AND (?='' OR lower(id||' '||company_name||' '||origin_name||' '||json_extract(input,'$.origin_zipcode')||' '||json_extract(input,'$.destination_zipcode')) LIKE ?)";
+  const args=[...w.p,...w.p,source,source,status,status,term.toLowerCase(),'%'+term.toLowerCase().replace(/[%_]/g,'')+'%'];
+  const [rows,counts]=await Promise.all([
+   all(db,cte+'SELECT * FROM entries'+filter+' ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?',...args,limit,offset),
+   all(db,cte+'SELECT status,COUNT(*) AS n FROM entries'+filter+' GROUP BY status',...args)
+  ]);
+  return {items:rows.map(q=>({...q,input:JSON.parse(q.input),result:JSON.parse(q.result)})),counts,page:offset/limit+1,limit,total:counts.reduce((n,c)=>n+c.n,0)};
+ }
+ if(path==='/workspace/quotes'&&r.method==='POST'){
+  const b=await read(r),cid=await verifyCompany(str(b.company_id)||u.company_id);
+  let input;try{input=validate(b.input);}catch(e){fail(400,e.message);}
+  const services=await cachedCompute([input],await pricing(db),env);const options=services[0];
+  const qid=id(),expires=Date.now()+15*60000,status=options.length?'aberta':'sem_cobertura';
+  const result={quote_id:qid,currency:'BRL',services:options};
+  await db.batch([
+   db.prepare('INSERT INTO operator_quotes(id,company_id,created_by,input,result,status,expires_at) VALUES(?,?,?,?,?,?,?)').bind(qid,cid,u.id,JSON.stringify(input),JSON.stringify(result),status,expires),
+   db.prepare('INSERT INTO audit(id,company_id,actor,action,detail) VALUES(?,?,?,?,?)').bind(id(),cid,u.email,'quote.create',qid)
+  ]);
+  return {id:qid,status,result,expires_at:expires};
+ }
+ const match=path.match(/^\/workspace\/quotes\/([a-zA-Z0-9-]+)\/(select|cancel)$/);
+ if(match&&r.method==='POST'){
+  const b=await read(r),q=await one(db,'SELECT q.* FROM operator_quotes q WHERE q.id=? AND '+w.sql,match[1],...w.p);
+  if(!q)fail(404,'Cotação não encontrada.');
+  if(q.status!=='aberta')fail(409,'Esta cotação já foi encerrada.');
+  const action=match[2],carrier=action==='select'?str(b.carrier_id):null;
+  if(action==='select'){
+   if(q.expires_at<=Date.now())fail(409,'Cotação expirada. Faça um novo cálculo.');
+   if(!JSON.parse(q.result).services.some(s=>s.carrier_id===carrier))fail(400,'Transportadora inválida.');
+  }
+  const status=action==='select'?'selecionada':'cancelada';
+  const changed=await run(db,"UPDATE operator_quotes SET status=?,selected_carrier=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='aberta'",status,carrier,q.id);
+  if(!changed.meta?.changes&&!changed.changes)fail(409,'Cotação já alterada.');
+  await audit(db,u,'quote.'+action,q.id,q.company_id);return {ok:true,status};
+ }
+ fail(404,'Rota não encontrada.');
+}
 async function commercial(db,r,url,keyId=null,ctx=null,env=null){
  const start=Date.now(), path=url.pathname, rid=id();let k,units=0,status=200,output;
  try{
@@ -204,6 +261,7 @@ export default {async fetch(r,env,ctx){
  else if(p==='/auth/signup'&&r.method==='POST'){await publicLimit(db,r,'signup',5);res=json(await signup(db,await read(r)));}
  else if(p==='/contact'&&r.method==='POST'){await publicLimit(db,r,'contact',10);let b=await read(r);if(!str(b.name)||!str(b.email).includes('@')||!str(b.message,1000))fail(400,'Preencha os campos.');await run(db,'INSERT INTO contacts(id,name,email,message) VALUES(?,?,?,?)',id(),str(b.name),str(b.email),str(b.message,1000));res=json({ok:true});}
  else{const u=await session(db,r);if(p==='/auth/logout'){await run(db,'DELETE FROM sessions WHERE token_hash=?',await hash((r.headers.get('Authorization')||'').replace(/^Bearer /,'')));res=json({ok:true});}
+ else if(p.startsWith('/workspace/quotes'))res=json(await quoteWorkspace(db,u,r,url,env));
  else if(p==='/dashboard')res=json(await listDashboard(db,u));
  else if(p==='/sandbox'&&r.method==='POST'){if(!['owner','admin','manager','developer'].includes(u.role))fail(403,'Permissão insuficiente.');let b=await read(r);const cases={'sucesso':200,'sem cobertura':422,'peso excedido':422,'dimensões inválidas':400,'transportadora indisponível':503,'serviço indisponível':503,'latência elevada':200,'credencial inválida':401,'credencial revogada':401,'assinatura suspensa':403,'franquia esgotada':429,'renovação':200};if(!Object.hasOwn(cases,b.scenario))fail(400,'Cenário inválido.');res=json({simulation:true,scenario:b.scenario,status:cases[b.scenario],message:'Cenário simulado sem consumo de franquia.'});}
  else if(p.startsWith('/manage/')&&r.method==='POST')res=json(await management(db,u,r,p.slice(7),await read(r)));

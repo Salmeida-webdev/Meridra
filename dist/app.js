@@ -114,7 +114,7 @@ function renderPage(){
  '<label class="field full">Corpo JSON<textarea name="body" class="codeinput">'+esc(JSON.stringify(sample,null,2))+'</textarea></label></div><div class="form-actions"><button class="btn">Executar</button>'+btn('Formatar JSON','format','outline small')+btn('Gerar chave','new-key','outline small')+'</div></form>'+
  '<div class="card"><h3>Resposta</h3><div id="play-response">'+(lastResponse?responseView(lastResponse):empty('Execute uma requisição para ver a resposta.'))+'</div></div></div>'+
  '<div class="card" style="margin-top:16px"><h3>Sandbox de falhas</h3><form data-form="sandbox"><div class="form-grid">'+select('Cenário','scenario',['sucesso','sem cobertura','peso excedido','dimensões inválidas','transportadora indisponível','serviço indisponível','latência elevada','credencial inválida','credencial revogada','assinatura suspensa','franquia esgotada','renovação'].map(x=>[x,x]),true)+'</div><div class="form-actions"><button class="btn">Simular cenário</button></div><div id="sandbox-result"></div></form></div>';return;}
- if(page==='quotes'){view.innerHTML=head('Cotações','Histórico das consultas realizadas por aplicações.',dev?btn('Abrir playground','go','small outline','data-page="playground"'): '')+ '<div class="row-list">'+(data.quotes.map((q,i)=>row(q.id.slice(0,12),dt(q.created_at),act('Detalhar','history-quote',String(i)))).join('')||empty('Nenhuma cotação real registrada. Use o playground.'))+'</div>';return;}
+ if(page==='quotes'){renderQuoteWorkspace();return;}
  if(page==='apps'){view.innerHTML=head('Aplicações','Integrações vinculadas às empresas.',dev?act('Nova aplicação','new-app','',''):'')+searchable(data.apps.map(a=>row(a.name,companyName(a.company_id)+' · '+a.environment,dev?act(a.status==='active'?'Suspender':'Ativar','toggle-app',a.id):'',a.status)).join('')||empty());return;}
  if(page==='keys'){view.innerHTML=head('Credenciais','Chaves protegidas, com exibição integral apenas na criação.',dev?act('Gerar chave','new-key','',''):'')+searchable(data.keys.map(k=>row(k.name,k.prefix+'… · '+(data.apps.find(a=>a.id===k.app_id)?.name||''),dev&&k.status==='active'?act('Revogar','revoke-key',k.id):'',k.status)).join('')||empty());return;}
  if(page==='usage'){
@@ -143,6 +143,63 @@ function renderPage(){
  '<div class="card" style="margin-top:16px"><h3>Incidentes</h3>'+(owner||user.role==='operations'?act('Registrar incidente','new-incident','','outline'):'')+'<div class="row-list">'+data.incidents.map(i=>row(i.title,i.detail,'',i.status)).join('')+'</div></div>';return;}
  if(page==='audit'){view.innerHTML=head('Auditoria','Alterações administrativas registradas no banco.')+searchable(data.audit.map(a=>row(a.action,a.actor+' · '+dt(a.created_at),act('Detalhes','audit-detail',a.id))).join('')||empty());return;}
 }
+let quoteState={page:1,source:'',status:'',q:''},quoteData=null,quoteRequest=0;
+const quoteLabels={aberta:'Aberta',selecionada:'Selecionada',cancelada:'Cancelada',calculada:'Calculada',sem_cobertura:'Sem cobertura'};
+const quoteDate=v=>v?dt(v.includes('T')?v:v.replace(' ','T')+'Z'):'—';
+function quoteStatus(q){return '<span class="tag '+(q.status==='cancelada'||q.status==='sem_cobertura'?'bad':q.status==='aberta'?'warn':'')+'">'+esc(quoteLabels[q.status]||q.status)+'</span>';}
+function renderQuoteWorkspace(){
+ const view=$('#view');if(!view)return;
+ view.innerHTML=head('Cotações','Calcule fretes, compare transportadoras e acompanhe o histórico.',btn('Nova cotação','workspace-new','')+btn('Atualizar','workspace-refresh','outline'))+
+ '<div id="quote-workspace" aria-live="polite"><div class="card">Consultando cotações…</div></div>';
+ void loadQuoteWorkspace();
+}
+async function loadQuoteWorkspace(openId=''){
+ const seq=++quoteRequest,root=$('#quote-workspace');if(!root)return;
+ try{
+  const params=new URLSearchParams(quoteState),r=await api('/workspace/quotes?'+params.toString());
+  if(seq!==quoteRequest||page!=='quotes'||!root.isConnected)return;
+  quoteData=r;paintQuoteWorkspace(root,r);
+  if(openId){const q=r.items.find(x=>x.id===openId);if(q)quoteWorkspaceDetail(q);}
+ }catch(e){if(seq===quoteRequest&&root.isConnected)root.innerHTML='<div class="card"><h3>Não foi possível consultar</h3><p>'+esc(e.message)+'</p>'+btn('Tentar novamente','workspace-refresh')+'</div>';}
+}
+function paintQuoteWorkspace(root,r){
+ const count=k=>r.counts.find(x=>x.status===k)?.n||0;
+ const stats=[['Total encontrado',r.total,'route'],['Abertas',count('aberta'),'clock'],['Selecionadas',count('selecionada'),'shield'],['Via API',r.total-count('aberta')-count('selecionada')-count('cancelada')-count('sem_cobertura'),'code']];
+ const cards=r.items.map(q=>{
+  const best=q.result.services?.[0],i=q.input;
+  return '<article class="workspace-quote-card"><div class="between"><span class="kicker">'+(q.source==='api'?'Integração API':'Cotação operacional')+'</span>'+quoteStatus(q)+'</div>'+
+  '<h3>'+esc(i.origin_zipcode)+' <span class="route-arrow">→</span> '+esc(i.destination_zipcode)+'</h3>'+
+  '<p>'+esc(q.company_name)+' · '+esc(quoteDate(q.created_at))+'</p>'+
+  '<div class="quote-card-facts"><span>'+esc(i.weight)+' kg</span><span>'+esc(i.volumes||1)+' volume(s)</span><span>'+esc(q.origin_name)+'</span></div>'+
+  '<div class="quote-card-bottom"><div><small>'+(best?'A partir de':'Cobertura')+'</small><strong>'+(Number.isFinite(best?.price)?money(best.price):best?.delivery_days!==undefined?best.delivery_days+' dias úteis':'Indisponível')+'</strong></div>'+
+  btn('Ver detalhes','workspace-detail','outline small','data-id="'+esc(q.id)+'"')+'</div></article>';
+ }).join('');
+ root.innerHTML='<div class="quote-stat-grid">'+stats.map(([label,value,i])=>'<div class="quote-stat">'+icon(i)+'<div><small>'+label+'</small><strong>'+num(value)+'</strong></div></div>').join('')+'</div>'+
+ '<form class="card quote-filters" data-form="quote-filter">'+
+ field('Buscar por ID, CEP ou empresa','q','search',quoteState.q,'placeholder="Digite para buscar"')+
+ select('Origem','source',[['','Todas'],['operacional','Operacional'],['api','API']])+
+ select('Estado','status',[['','Todos'],...Object.entries(quoteLabels)])+
+ '<button class="btn">Filtrar</button>'+btn('Limpar','workspace-clear','outline')+'</form>'+
+ (cards?'<div class="workspace-quote-grid">'+cards+'</div>':'<div class="card quote-empty"><div class="iconbox">'+ico('route')+'</div><h3>Nenhuma cotação encontrada</h3><p>'+(quoteState.q||quoteState.source||quoteState.status?'Ajuste os filtros ou crie uma cotação.':'Crie uma cotação para comparar preços e prazos e registrar a escolha da transportadora.')+'</p>'+btn('Nova cotação','workspace-new')+'</div>')+
+ '<div class="quote-pagination"><small>'+num(r.total)+' registro(s) · Página '+r.page+'</small><div class="actions">'+
+ (r.page>1?btn('Anterior','workspace-prev','outline small'):'')+(r.page*r.limit<r.total?btn('Próxima','workspace-next','outline small'):'')+'</div></div>';
+ const f=root.querySelector('form');f.elements.source.value=quoteState.source;f.elements.status.value=quoteState.status;
+}
+function newWorkspaceQuote(){
+ formModal('Nova cotação operacional','workspace-create',companySelect()+quoteFields()+'<p class="notice field full">O cálculo operacional fica registrado nesta área e não consome a franquia da API.</p>','Calcular e registrar');
+ overlay.querySelector('[name=company_id]').value=user.company_id;
+}
+function quoteWorkspaceDetail(q){
+ const options=q.result.services||[],editable=q.source==='operacional'&&q.status==='aberta',expired=editable&&q.expires_at<=Date.now();
+ const choices=options.map(s=>'<div class="quote-option"><div class="between"><strong>'+esc(s.carrier)+'</strong><span class="price">'+money(s.price)+'</span></div>'+
+ '<p>'+esc(s.service)+' · '+esc(s.delivery_days??'—')+' dias úteis'+(s.delivery_date?' · Entrega '+esc(s.delivery_date.split('-').reverse().join('/')):'')+'</p>'+
+ (editable&&!expired?btn('Selecionar transportadora','workspace-select','outline small','data-id="'+esc(q.id)+'" data-carrier="'+esc(s.carrier_id)+'"'):'')+
+ (q.selected_carrier===s.carrier_id&&q.selected_carrier?'<span class="tag">Selecionada</span>':'')+'</div>').join('');
+ modal('Detalhes da cotação','<div class="quote-detail-head">'+quoteStatus(q)+'<p>'+esc(q.company_name)+' · '+esc(quoteDate(q.created_at))+'</p><strong>'+esc(q.input.origin_zipcode)+' → '+esc(q.input.destination_zipcode)+'</strong><p>'+esc(q.input.weight)+' kg · '+esc(q.input.volumes||1)+' volume(s)</p></div>'+
+ (expired?'<p class="notice">Cotação expirada. Crie uma nova para selecionar uma opção.</p>':'')+
+ '<div class="quote-options">'+(choices||'<p>Nenhuma transportadora disponível para esta carga.</p>')+'</div>'+
+ (editable?'<div class="form-actions">'+btn('Cancelar cotação','workspace-cancel','outline','data-id="'+esc(q.id)+'"')+'</div>':''));
+}
 function invoiceRows(status){return data.invoices.filter(v=>!status||v.status===status).map(v=>row(companyName(v.company_id)+' · '+v.period,money(v.amount),act('Imprimir','print-invoice',v.id)+(['owner','admin','manager','finance'].includes(user.role)?act('Marcar paga','pay-invoice',v.id):''),v.status)).join('')||empty();}
 function usageRows(period){return (data.usageDetails||[]).filter(x=>!period||x.period===period).map(x=>row(x.endpoint,companyName(x.company_id)+' · '+x.hour+' UTC · '+x.app_id+' · '+x.key_id,num(x.units)+' unidades')).join('')||empty('Sem consumo registrado.');}
 function responseView(r){return '<div class="between"><span class="tag '+(r.status>=400?'bad':'')+'">HTTP '+r.status+'</span><small>'+r.ms+' ms</small></div><pre class="code">'+esc(JSON.stringify(r.body,null,2))+'</pre><div class="actions">'+btn('Exportar JSON','export-response','small outline')+'</div>';}
@@ -167,6 +224,22 @@ function showDetail(title,obj){detailValue=obj;details(title,obj);}
 async function action(el){
  const a=el.dataset.action,id=el.dataset.id;
  if(a==='journey-step'){const messages=['Informe CEPs, peso, dimensões e modalidade no simulador ou envie o JSON pela API.','Compare os serviços disponíveis por preço e prazo. A cobertura e os limites são avaliados em cada consulta.','Consulte o consumo por aplicação e período no portal. Chaves e permissões controlam o acesso.'];document.querySelectorAll('[data-action=journey-step]').forEach(b=>b.setAttribute('aria-pressed',String(b===el)));$('#journey-detail').textContent=messages[Number(el.dataset.step)];return;}
+ if(a==='workspace-new'){newWorkspaceQuote();return;}
+ if(a==='workspace-refresh'){await loadQuoteWorkspace();return;}
+ if(a==='workspace-clear'){quoteState={page:1,source:'',status:'',q:''};await loadQuoteWorkspace();return;}
+ if(a==='workspace-prev'||a==='workspace-next'){quoteState.page=Math.max(1,quoteState.page+(a==='workspace-next'?1:-1));await loadQuoteWorkspace();return;}
+ if(a==='workspace-detail'){const q=quoteData?.items.find(x=>x.id===id);if(q)quoteWorkspaceDetail(q);return;}
+ if(a==='workspace-select'||a==='workspace-cancel'){
+  const q=quoteData?.items.find(x=>x.id===id),carrier=el.dataset.carrier||'';
+  const option=q?.result.services?.find(x=>x.carrier_id===carrier);
+  if(!q||(a==='workspace-select'&&!option))return;
+  modal(a==='workspace-select'?'Confirmar seleção':'Cancelar cotação','<p>'+(option?'Selecionar '+esc(option.carrier)+' por '+money(option.price)+'?':'Encerrar esta cotação sem selecionar transportadora?')+'</p><div class="form-actions">'+
+   btn('Confirmar','workspace-confirm','','data-id="'+esc(id)+'" data-mode="'+(a==='workspace-select'?'select':'cancel')+'" data-carrier="'+esc(carrier)+'"')+btn('Voltar','close','outline')+'</div>');return;
+ }
+ if(a==='workspace-confirm'){
+  el.disabled=true;
+  try{await api('/workspace/quotes/'+encodeURIComponent(id)+'/'+el.dataset.mode,{carrier_id:el.dataset.carrier});close();await loadQuoteWorkspace();toast('Cotação atualizada.');}finally{el.disabled=false;}return;
+ }
  if(a==='retry-dashboard'){void loadDashboard();return;}
  if(a==='close'){close();return;}
  if(a==='home'){close();landing();window.scrollTo(0,0);return;}
@@ -231,6 +304,11 @@ document.addEventListener('submit',async e=>{
  const f=e.target,kind=f.dataset.form;if(!kind)return;e.preventDefault();const b=Object.fromEntries(new FormData(f)),submit=f.querySelector('button:not([type=button])');if(submit)submit.disabled=true;
  f.querySelector('.form-error')?.remove();const submitText=submit?.textContent;if(kind==='login'&&submit){submit.textContent='Entrando…';submit.setAttribute('aria-busy','true');}
  try{
+ if(kind==='quote-filter'){quoteState={page:1,q:b.q||'',source:b.source||'',status:b.status||''};await loadQuoteWorkspace();return;}
+ if(kind==='workspace-create'){
+  const input=quoteInput(f);delete input.company_id;const r=await api('/workspace/quotes',{company_id:b.company_id,input});
+  close();quoteState={page:1,source:'',status:'',q:''};await loadQuoteWorkspace(r.id);toast('Cotação registrada.');return;
+ }
  if(kind==='login'){const r=await api('/auth/login',b);await enter(r.token,r.user);}
  else if(kind==='signup'){await api('/auth/signup',b);close();toast('Empresa cadastrada. Entre com suas credenciais.');loginModal();const form=overlay.querySelector('form');form.elements.email.value=b.email;form.elements.password.value=b.password;}
  else if(kind==='contact'){await api('/contact',b);close();toast('Contato registrado.');}
