@@ -1,0 +1,603 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Meridra API",
+    "version": "1.0.0",
+    "description": "API demonstrativa de cotação de fretes. Chaves são criadas no portal."
+  },
+  "servers": [
+    {
+      "url": "https://meridra-gateway.lmxsds.workers.dev"
+    }
+  ],
+  "paths": {
+    "/v1/quotes": {
+      "post": {
+        "summary": "Cotação completa",
+        "operationId": "post_quotes",
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          },
+          "403": {
+            "description": "Acesso suspenso"
+          },
+          "409": {
+            "description": "Conflito de idempotência"
+          },
+          "422": {
+            "description": "Sem cobertura"
+          },
+          "429": {
+            "description": "Limite excedido"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Evita consumo duplicado na repetição."
+          }
+        ]
+      }
+    },
+    "/v1/prices": {
+      "post": {
+        "summary": "Preços",
+        "operationId": "post_prices",
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          },
+          "403": {
+            "description": "Acesso suspenso"
+          },
+          "409": {
+            "description": "Conflito de idempotência"
+          },
+          "422": {
+            "description": "Sem cobertura"
+          },
+          "429": {
+            "description": "Limite excedido"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Evita consumo duplicado na repetição."
+          }
+        ]
+      }
+    },
+    "/v1/deadlines": {
+      "post": {
+        "summary": "Prazos",
+        "operationId": "post_deadlines",
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          },
+          "403": {
+            "description": "Acesso suspenso"
+          },
+          "409": {
+            "description": "Conflito de idempotência"
+          },
+          "422": {
+            "description": "Sem cobertura"
+          },
+          "429": {
+            "description": "Limite excedido"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Evita consumo duplicado na repetição."
+          }
+        ]
+      }
+    },
+    "/v1/quotes/batch": {
+      "post": {
+        "summary": "Cotações em lote",
+        "operationId": "post_quotes_batch",
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          },
+          "403": {
+            "description": "Acesso suspenso"
+          },
+          "409": {
+            "description": "Conflito de idempotência"
+          },
+          "422": {
+            "description": "Sem cobertura"
+          },
+          "429": {
+            "description": "Limite excedido"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items"
+                ],
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "$ref": "#/components/schemas/QuoteInput"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Evita consumo duplicado na repetição."
+          },
+          {
+            "in": "header",
+            "name": "Prefer",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "respond-async"
+              ]
+            },
+            "description": "Enfileira o lote e retorna HTTP 202 com location."
+          }
+        ]
+      }
+    },
+    "/v1/quotes/{id}": {
+      "get": {
+        "summary": "Consultar cotação",
+        "operationId": "get_quotes__id_",
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          },
+          "403": {
+            "description": "Acesso suspenso"
+          },
+          "409": {
+            "description": "Conflito de idempotência"
+          },
+          "422": {
+            "description": "Sem cobertura"
+          },
+          "429": {
+            "description": "Limite excedido"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/carriers": {
+      "get": {
+        "summary": "Transportadoras",
+        "operationId": "get_carriers",
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          },
+          "403": {
+            "description": "Acesso suspenso"
+          },
+          "409": {
+            "description": "Conflito de idempotência"
+          },
+          "422": {
+            "description": "Sem cobertura"
+          },
+          "429": {
+            "description": "Limite excedido"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/v1/services": {
+      "get": {
+        "summary": "Modalidades",
+        "operationId": "get_services",
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          },
+          "403": {
+            "description": "Acesso suspenso"
+          },
+          "409": {
+            "description": "Conflito de idempotência"
+          },
+          "422": {
+            "description": "Sem cobertura"
+          },
+          "429": {
+            "description": "Limite excedido"
+          }
+        }
+      }
+    },
+    "/v1/coverage": {
+      "get": {
+        "summary": "Cobertura",
+        "operationId": "get_coverage",
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          },
+          "403": {
+            "description": "Acesso suspenso"
+          },
+          "409": {
+            "description": "Conflito de idempotência"
+          },
+          "422": {
+            "description": "Sem cobertura"
+          },
+          "429": {
+            "description": "Limite excedido"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/v1/usage": {
+      "get": {
+        "summary": "Consumo",
+        "operationId": "get_usage",
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          },
+          "403": {
+            "description": "Acesso suspenso"
+          },
+          "409": {
+            "description": "Conflito de idempotência"
+          },
+          "422": {
+            "description": "Sem cobertura"
+          },
+          "429": {
+            "description": "Limite excedido"
+          }
+        }
+      }
+    },
+    "/v1/limits": {
+      "get": {
+        "summary": "Limites",
+        "operationId": "get_limits",
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          },
+          "403": {
+            "description": "Acesso suspenso"
+          },
+          "409": {
+            "description": "Conflito de idempotência"
+          },
+          "422": {
+            "description": "Sem cobertura"
+          },
+          "429": {
+            "description": "Limite excedido"
+          }
+        }
+      }
+    },
+    "/v1/status": {
+      "get": {
+        "summary": "Estado do gateway",
+        "operationId": "get_status",
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Parâmetros inválidos"
+          },
+          "401": {
+            "description": "Credencial inválida"
+          },
+          "403": {
+            "description": "Acesso suspenso"
+          },
+          "409": {
+            "description": "Conflito de idempotência"
+          },
+          "422": {
+            "description": "Sem cobertura"
+          },
+          "429": {
+            "description": "Limite excedido"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    },
+    "schemas": {
+      "QuoteInput": {
+        "type": "object",
+        "required": [
+          "origin_zipcode",
+          "destination_zipcode",
+          "weight",
+          "height",
+          "width",
+          "length"
+        ],
+        "properties": {
+          "origin_zipcode": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$"
+          },
+          "destination_zipcode": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$"
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0.01
+          },
+          "height": {
+            "type": "number",
+            "minimum": 0.01
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.01
+          },
+          "length": {
+            "type": "number",
+            "minimum": 0.01
+          },
+          "volumes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 1
+          },
+          "declared_value": {
+            "type": "number",
+            "minimum": 0
+          },
+          "goods": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
