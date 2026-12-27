@@ -21,11 +21,21 @@ async function session(db,r){const t=r.headers.get('Authorization')?.replace(/^B
 async function apiKey(db,r,keyId=null){const key=r.headers.get('X-API-Key')||r.headers.get('Authorization')?.replace(/^Bearer /,'')||'';const k=await one(db,'SELECT k.*,a.status AS app_status,a.services AS app_services,c.status AS company_status,s.status AS sub_status,s.period,p.quota,s.quota_extra,p.rpm FROM api_keys k JOIN apps a ON a.id=k.app_id JOIN companies c ON c.id=k.company_id JOIN subscriptions s ON s.company_id=c.id JOIN plans p ON p.id=s.plan_id WHERE '+(keyId?'k.id=?':'k.token_hash=?'),keyId||await hash(key));
 if(!k||k.status!=='active'||k.app_status!=='active'||k.company_status!=='active'||k.expires&&k.expires<=Date.now())fail(401,'Credencial inválida ou revogada.');if(k.sub_status!=='active')fail(403,'Assinatura suspensa.');return k;}
 let pricingCache=null;
+const resultCache=new Map(), RESULT_TTL=60000, RESULT_MAX=256;
 async function pricing(db){
- const version=await one(db,"SELECT COUNT(*) AS n,group_concat(id||updated_at,'|') AS revision FROM (SELECT id,updated_at FROM carriers ORDER BY id)");
+ const version=await one(db,"SELECT (SELECT group_concat(id||updated_at,'|') FROM (SELECT id,updated_at FROM carriers ORDER BY id))||':'||COALESCE((SELECT group_concat(date,'|') FROM (SELECT date FROM holidays ORDER BY date)),'') AS revision");
  if(pricingCache&&pricingCache.revision===version.revision&&Date.now()-pricingCache.at<60000)return pricingCache;
  const [carriers,holidayRows,rules,coverage]=await Promise.all([all(db,'SELECT * FROM carriers'),all(db,'SELECT date FROM holidays'),all(db,'SELECT * FROM tariff_rules'),all(db,'SELECT * FROM coverage')]);
  return pricingCache={revision:version.revision,at:Date.now(),carriers,holidays:new Set(holidayRows.map(h=>h.date)),rules,coverage};
+}
+async function cachedCompute(inputs,config,env){
+ const now=Date.now(),minute=Math.floor(now/RESULT_TTL);
+ const keys=await Promise.all(inputs.map(x=>hash(JSON.stringify([config.revision,minute,x]))));
+ const missing=[]; const results=keys.map((key,i)=>{const entry=resultCache.get(key);if(entry&&entry.expires>now)return entry.value;missing.push(i);return null;});
+ if(missing.length){const computed=await computeMany(missing.map(i=>inputs[i]),config,env);
+  missing.forEach((i,j)=>{results[i]=computed[j];if(resultCache.size>=RESULT_MAX)resultCache.delete(resultCache.keys().next().value);resultCache.set(keys[i],{value:computed[j],expires:now+RESULT_TTL});});
+ }
+ return results;
 }
 async function computeMany(inputs,config,env){
  const now=new Date(),{carriers,holidays,rules,coverage}=config;
@@ -146,8 +156,8 @@ async function commercial(db,r,url,keyId=null,ctx=null,env=null){
  const normalized=inputs.map(validate), idem=str(r.headers.get('Idempotency-Key'),128)||null, fingerprint=await hash(JSON.stringify(body));
  if(idem){let prev=await one(db,'SELECT fingerprint,response FROM usage_events WHERE company_id=? AND app_id=? AND idem=?',k.company_id,k.app_id,idem);if(prev){if(prev.fingerprint!==fingerprint)fail(409,'Chave de idempotência usada com outros dados.');return json(JSON.parse(prev.response));}}
  if(r.headers.get('X-Meridra-Signature')){const sig=r.headers.get('X-Meridra-Signature'),stamp=r.headers.get('X-Meridra-Timestamp')||'';if(Math.abs(Date.now()/1000-Number(stamp))>300)fail(401,'Assinatura expirada.');const raw=r.headers.get('X-API-Key')||r.headers.get('Authorization')?.replace(/^Bearer /,'')||'';const key=await crypto.subtle.importKey('raw',enc.encode(await hash(raw)),{name:'HMAC',hash:'SHA-256'},false,['verify']);if(!/^[a-f0-9]{64}$/.test(sig))fail(401,'Assinatura inválida.');if(!await crypto.subtle.verify('HMAC',key,Uint8Array.from(sig.match(/../g),v=>parseInt(v,16)),enc.encode(stamp+'.'+JSON.stringify(body))))fail(401,'Assinatura inválida.');}
- const {carriers,holidays,rules,coverage}=await pricing(db);
- const calculated=await computeMany(normalized,{carriers,holidays,rules,coverage},env);const results=calculated.map(services=>{if(!services.length)fail(422,'Sem cobertura ou fora dos limites de transporte.');if(name==='prices')services=services.map(({carrier,service,price,breakdown})=>({carrier,service,price,breakdown}));if(name==='deadlines')services=services.map(({carrier,service,delivery_days,pickup_date,delivery_date})=>({carrier,service,delivery_days,pickup_date,delivery_date}));return {quote_id:id(),currency:'BRL',services};});
+ const config=await pricing(db);
+ const calculated=await cachedCompute(normalized,config,env);const results=calculated.map(services=>{if(!services.length)fail(422,'Sem cobertura ou fora dos limites de transporte.');if(name==='prices')services=services.map(({carrier,service,price,breakdown})=>({carrier,service,price,breakdown}));if(name==='deadlines')services=services.map(({carrier,service,delivery_days,pickup_date,delivery_date})=>({carrier,service,delivery_days,pickup_date,delivery_date}));return {quote_id:id(),currency:'BRL',services};});
  units=results.length;output=name==='quotes/batch'?{quotes:results}:results[0];output.request_id=rid;output.usage={consumed:units,remaining:k.quota+k.quota_extra-units-(await one(db,'SELECT COALESCE(SUM(units),0) AS n FROM usage_events WHERE company_id=? AND period=?',k.company_id,k.period)).n};
  const statements=[db.prepare('INSERT INTO usage_events(id,company_id,app_id,key_id,period,endpoint,units,idem,fingerprint,response,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id(),k.company_id,k.app_id,k.id,k.period,path,units,idem,fingerprint,JSON.stringify(output),Math.floor(Date.now()/1000))];
  results.forEach((q,i)=>statements.push(db.prepare('INSERT INTO quotes(id,company_id,app_id,input,result) VALUES(?,?,?,?,?)').bind(q.quote_id,k.company_id,k.app_id,JSON.stringify(normalized[i]),JSON.stringify(q))));
