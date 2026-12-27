@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-27T14:02:12.331Z",
+  "runtime": "v24.24.0",
+  "platform": "linux",
+  "scope": "Motor local em memória, execução sequencial, dados SQLite carregados previamente. Sem HTTP, Cloudflare ou serviços externos.",
+  "results": [
+    {
+      "volume": 100,
+      "elapsed_ms": 88.17,
+      "quotes_per_second": 1134,
+      "p50_ms": 0.414,
+      "p95_ms": 2.76,
+      "p99_ms": 4.388,
+      "failures": 0,
+      "cpu_ms": 103,
+      "rss_mb": 56
+    },
+    {
+      "volume": 1000,
+      "elapsed_ms": 468.83,
+      "quotes_per_second": 2133,
+      "p50_ms": 0.239,
+      "p95_ms": 1.644,
+      "p99_ms": 2.677,
+      "failures": 0,
+      "cpu_ms": 506,
+      "rss_mb": 57
+    },
+    {
+      "volume": 5000,
+      "elapsed_ms": 2252.36,
+      "quotes_per_second": 2220,
+      "p50_ms": 0.194,
+      "p95_ms": 1.836,
+      "p99_ms": 3.115,
+      "failures": 0,
+      "cpu_ms": 2293,
+      "rss_mb": 62
+    },
+    {
+      "volume": 10000,
+      "elapsed_ms": 3167.76,
+      "quotes_per_second": 3157,
+      "p50_ms": 0.182,
+      "p95_ms": 1.105,
+      "p99_ms": 2.232,
+      "failures": 0,
+      "cpu_ms": 3196,
+      "rss_mb": 63
+    }
+  ]
+}
