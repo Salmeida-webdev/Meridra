@@ -50,21 +50,35 @@ async function computeMany(inputs,config,env){
 async function compute(input,config,env){return (await computeMany([input],config,env))[0];}
 async function publicData(db){return {plans:await all(db,'SELECT * FROM plans WHERE id<>?','demo'),status:await all(db,'SELECT * FROM incidents ORDER BY created_at DESC LIMIT 12')};}
 async function listDashboard(db,u){
- const sc=scope(u), p=sc.p, w=sc.sql;
- const companies=globalRoles.includes(u.role)&&u.is_demo?await all(db,'SELECT id,name,email,status,created_at FROM companies WHERE is_demo=1 ORDER BY name'):await all(db,'SELECT id,name,email,status,created_at FROM companies WHERE id=?',u.company_id);
- const subs=await all(db,'SELECT s.*,p.name AS plan_name,p.quota,p.rpm,p.price,c.name AS company_name FROM subscriptions s JOIN plans p ON p.id=s.plan_id JOIN companies c ON c.id=s.company_id WHERE '+scope(u,'s.').sql,...p);
- const usage=await all(db,'SELECT period,endpoint,SUM(units) AS units FROM usage_events WHERE '+w+' GROUP BY period,endpoint ORDER BY period',...p);
- const live=await one(db,'SELECT COALESCE(SUM(e.units),0) AS units FROM usage_events e JOIN subscriptions s ON s.company_id=e.company_id AND s.period=e.period WHERE '+scope(u,'e.').sql,...p);
- const logs=await all(db,'SELECT * FROM request_logs WHERE '+w+' ORDER BY created DESC LIMIT 60',...p);
- const apps=await all(db,'SELECT * FROM apps WHERE '+w+' ORDER BY created_at DESC LIMIT 200',...p);
- const keys=await all(db,'SELECT id,company_id,app_id,name,prefix,services,expires,last_used,status,created_at FROM api_keys WHERE '+w+' ORDER BY created_at DESC LIMIT 200',...p);
- const invoices=['owner','admin','manager','finance'].includes(u.role)?await all(db,'SELECT * FROM invoices WHERE '+w+' ORDER BY created_at DESC LIMIT 100',...p):[];
- const quotes=await all(db,'SELECT id,input,result,created_at FROM quotes WHERE '+w+' ORDER BY created_at DESC LIMIT 30',...p);
- const users=['owner','admin','manager'].includes(u.role)?await all(db,'SELECT id,company_id,name,email,role,status FROM users WHERE '+w+' LIMIT 200',...p):[];
- const auditRows=['owner','admin','operations'].includes(u.role)?await all(db,'SELECT * FROM audit WHERE '+w+' ORDER BY created_at DESC LIMIT 50',...p):[];
- const history=await all(db,'SELECT substr(created_at,1,7) AS month,COUNT(*) AS quotes,ROUND(AVG(price),2) AS price,ROUND(AVG(days),1) AS days FROM historical_quotes WHERE '+w+' GROUP BY month ORDER BY month',...p); const historical=await all(db,'SELECT carrier_id,COUNT(*) AS total FROM historical_quotes WHERE '+w+' GROUP BY carrier_id',...p); const pending=await one(db,"SELECT COUNT(*) AS n FROM jobs WHERE status IN ('pending','processing') AND "+w,...p); const usageDetails=await all(db,"SELECT company_id,app_id,key_id,period,endpoint,strftime('%Y-%m-%d %H:00',created,'unixepoch') AS hour,SUM(units) AS units FROM usage_events WHERE "+w+" GROUP BY company_id,app_id,key_id,period,endpoint,hour ORDER BY hour DESC LIMIT 500",...p);
- const subscriptionHistory=await all(db,'SELECT * FROM subscription_history WHERE '+w+' ORDER BY created_at DESC LIMIT 100',...p);
- const regions=await all(db,'SELECT region,COUNT(*) AS total,ROUND(AVG(price),2) AS price,ROUND(AVG(days),1) AS days FROM historical_quotes WHERE '+w+' GROUP BY region',...p); const tariffRules=await all(db,'SELECT * FROM tariff_rules ORDER BY carrier_id,max_weight');const coverage=await all(db,'SELECT * FROM coverage ORDER BY carrier_id,min_zip');return {holidays:await all(db,'SELECT * FROM holidays ORDER BY date'),regions,tariffRules,coverage,me:{name:u.name,email:u.email,role:u.role,company_id:u.company_id},usageDetails,subscriptionHistory,pending,history,historical,companies,subscriptions:subs,usage,live,logs,apps,keys,invoices,quotes,users,audit:auditRows,plans:await all(db,'SELECT * FROM plans'),carriers:await all(db,'SELECT * FROM carriers ORDER BY name'),incidents:await all(db,'SELECT * FROM incidents ORDER BY created_at DESC LIMIT 30'),role:u.role};
+ const {sql:w,p}=scope(u),global=globalRoles.includes(u.role)&&u.is_demo;
+ const restricted=(sql,allowed)=>allowed?all(db,sql,...p):Promise.resolve([]);
+ const queries={
+  companies:global?all(db,'SELECT id,name,email,status,created_at FROM companies WHERE is_demo=1 ORDER BY name'):all(db,'SELECT id,name,email,status,created_at FROM companies WHERE id=?',u.company_id),
+  subscriptions:all(db,'SELECT s.*,p.name AS plan_name,p.quota,p.rpm,p.price,c.name AS company_name FROM subscriptions s JOIN plans p ON p.id=s.plan_id JOIN companies c ON c.id=s.company_id WHERE '+scope(u,'s.').sql,...p),
+  usage:all(db,'SELECT period,endpoint,SUM(units) AS units FROM usage_events WHERE '+w+' GROUP BY period,endpoint ORDER BY period',...p),
+  live:one(db,'SELECT COALESCE(SUM(e.units),0) AS units FROM usage_events e JOIN subscriptions s ON s.company_id=e.company_id AND s.period=e.period WHERE '+scope(u,'e.').sql,...p),
+  logs:all(db,'SELECT * FROM request_logs WHERE '+w+' ORDER BY created DESC LIMIT 60',...p),
+  apps:all(db,'SELECT * FROM apps WHERE '+w+' ORDER BY created_at DESC LIMIT 200',...p),
+  keys:all(db,'SELECT id,company_id,app_id,name,prefix,services,expires,last_used,status,created_at FROM api_keys WHERE '+w+' ORDER BY created_at DESC LIMIT 200',...p),
+  invoices:restricted('SELECT * FROM invoices WHERE '+w+' ORDER BY created_at DESC LIMIT 100',['owner','admin','manager','finance'].includes(u.role)),
+  quotes:all(db,'SELECT id,input,result,created_at FROM quotes WHERE '+w+' ORDER BY created_at DESC LIMIT 30',...p),
+  users:restricted('SELECT id,company_id,name,email,role,status FROM users WHERE '+w+' LIMIT 200',['owner','admin','manager'].includes(u.role)),
+  audit:restricted('SELECT * FROM audit WHERE '+w+' ORDER BY created_at DESC LIMIT 50',['owner','admin','operations'].includes(u.role)),
+  history:all(db,'SELECT month,SUM(total) AS quotes,ROUND(SUM(price_sum)/SUM(total),2) AS price,ROUND(SUM(days_sum)/SUM(total),1) AS days FROM history_monthly WHERE '+w+' GROUP BY month ORDER BY month',...p),
+  historical:all(db,'SELECT carrier_id,SUM(total) AS total FROM history_carriers WHERE '+w+' GROUP BY carrier_id',...p),
+  pending:one(db,"SELECT COUNT(*) AS n FROM jobs WHERE status IN ('pending','processing') AND "+w,...p),
+  usageDetails:all(db,"SELECT company_id,app_id,key_id,period,endpoint,strftime('%Y-%m-%d %H:00',created,'unixepoch') AS hour,SUM(units) AS units FROM usage_events WHERE "+w+" GROUP BY company_id,app_id,key_id,period,endpoint,hour ORDER BY hour DESC LIMIT 500",...p),
+  subscriptionHistory:all(db,'SELECT * FROM subscription_history WHERE '+w+' ORDER BY created_at DESC LIMIT 100',...p),
+  regions:all(db,'SELECT region,SUM(total) AS total,ROUND(SUM(price_sum)/SUM(total),2) AS price,ROUND(SUM(days_sum)/SUM(total),1) AS days FROM history_regions WHERE '+w+' GROUP BY region',...p),
+  tariffRules:all(db,'SELECT * FROM tariff_rules ORDER BY carrier_id,max_weight'),
+  coverage:all(db,'SELECT * FROM coverage ORDER BY carrier_id,min_zip'),
+  holidays:all(db,'SELECT * FROM holidays ORDER BY date'),
+  plans:all(db,'SELECT * FROM plans'),
+  carriers:all(db,'SELECT * FROM carriers ORDER BY name'),
+  incidents:all(db,'SELECT * FROM incidents ORDER BY created_at DESC LIMIT 30')
+ };
+ const results=Object.fromEntries(await Promise.all(Object.entries(queries).map(async([key,value])=>[key,await value])));
+ return {...results,me:{name:u.name,email:u.email,role:u.role,company_id:u.company_id},role:u.role};
 }
 async function login(db,r,b){
  const email=str(b.email).toLowerCase(), pass=str(b.password,200);

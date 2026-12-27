@@ -33,3 +33,11 @@ Node 24. Execute npm test, npm run build e node scripts/benchmark.js. Para a int
 ## Publicação
 
 Os fontes dos três Workers ficam em src. Execute node scripts/bundle.js para gerar os módulos em .build. Aplique db/schema.sql e db/queue.sql em um D1 novo, na ordem dos separadores -- @statement. Os dados iniciais ficam em db/seed.sql. Não reaplique a alteração de coluna em bancos já migrados. Configure o binding DB, os service bindings PRICES e DEADLINES e ALLOWED_ORIGINS no gateway. Configure o cron a cada minuto. As credenciais de infraestrutura permanecem fora do repositório.
+
+## Indicadores históricos
+
+O painel consulta agregações por mês, transportadora e região nas tabelas
+`history_monthly`, `history_carriers` e `history_regions`. Após importar ou alterar
+a base `historical_quotes`, execute novamente `db/analytics.sql` para atualizar os
+totais. Se a importação remover grupos inteiros, limpe as agregações correspondentes
+antes de reconstruí-las. As consultas operacionais continuam usando os dados atuais.

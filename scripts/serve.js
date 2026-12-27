@@ -5,8 +5,8 @@ import worker from '../src/worker.js';
 import prices from '../src/prices.js';
 import deadlines from '../src/deadlines.js';
 import {fixture} from '../tests/d1.js';
-const db=fixture(),root=resolve('dist'),port=Number(process.env.PORT||4173);
-const env={DB:db,ALLOWED_ORIGINS:'http://localhost:'+port,PRICES:prices,DEADLINES:deadlines};
+const db=fixture(),root=resolve('dist'),port=Number(process.argv.includes('--port')?process.argv[process.argv.indexOf('--port')+1]:process.env.PORT||4173);
+const env={DB:db,ALLOWED_ORIGINS:[...new Set([port,4173].flatMap(p=>['http://localhost:'+p,'http://127.0.0.1:'+p]))].join(','),PRICES:prices,DEADLINES:deadlines};
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
 createServer(async(req,res)=>{try{
  const url=new URL(req.url,'http://localhost:'+port);
