@@ -1,0 +1,15 @@
+{
+  "name": "meridra-public-gateway",
+  "main": ".build/public-gateway.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "d1_databases": [{ "binding": "DB", "database_name": "meridra-netlify", "database_id": "44d2b2e6-0148-4cdc-8c9a-44d6f8032bc1" }],
+  "services": [
+    { "binding": "PRICES", "service": "meridra-prices" },
+    { "binding": "DEADLINES", "service": "meridra-deadlines" }
+  ],
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "MeridraStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MeridraStore"] }],
+  "vars": { "PUBLIC_DEMO": "1", "ALLOWED_ORIGINS": "https://meridra.netlify.app" },
+  "triggers": { "crons": ["*/5 * * * *"] }
+}
