@@ -1,0 +1,26 @@
+import {pbkdf2Sync,createHash} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
+const q=x=>x===null?'NULL':typeof x==='number'?String(x):"'"+String(x).replaceAll("'","''")+"'";
+let statements=[];
+function insert(table,cols,rows){for(let i=0;i<rows.length;i+=100){let part=rows.slice(i,i+100);statements.push('INSERT OR IGNORE INTO '+table+'('+cols.join(',')+') VALUES '+part.map(r=>'('+r.map(q).join(',')+')').join(','));}}
+insert('plans',['id','name','quota','rpm','price'],[['free','Gratuito',100,5,0],['starter','Inicial',5000,30,49],['pro','Profissional',25000,120,149],['business','Empresarial',100000,300,399],['custom','Personalizado',250000,500,0],['demo','Demonstração',10,30,0]]);
+const brands=['Aurora Commerce','Vértice Digital','Norte Supply','Atlas Market','Orbe Distribuição','Ponto Norte','Fluxo Varejo','Cais Commerce','Brava Store','Farol Supply'];
+const companies=Array.from({length:50},(_,i)=>['co-'+i,brands[i%10]+(i<10?'':' '+(Math.floor(i/10)+1)),'contato'+i+'@empresa.example','active',1]);
+insert('companies',['id','name','email','status','is_demo'],companies);
+const roles=['owner','admin','operations','manager','developer','finance'];
+const users=Array.from({length:120},(_,i)=>{let role=roles[i%6],salt='meridra-demo-salt-'+i;return ['user-'+i,'co-'+(i<6?0:i%50),({owner:'Proprietário',admin:'Administrador',operations:'Operações',manager:'Gestor',developer:'Desenvolvedor',finance:'Financeiro'})[role],i<6?role+'@meridra.demo':'usuario'+i+'@meridra.demo',role,pbkdf2Sync('Meridra2026!',salt,100000,32,'sha256').toString('hex'),salt]});
+insert('users',['id','company_id','name','email','role','password_hash','salt'],users);
+insert('subscriptions',['id','company_id','plan_id','status','period'],companies.map((c,i)=>['sub-'+i,c[0],i===0?'demo':['free','starter','pro','business'][i%4],'active',new Date().toISOString().slice(0,7)]));
+insert('apps',['id','company_id','name','description','environment','owner','services'],Array.from({length:100},(_,i)=>['app-'+i,'co-'+i%50,i<50?'Loja virtual':'ERP de distribuição','Integração demonstrativa','sandbox','dev@empresa.example',JSON.stringify(['quotes','prices','deadlines'])]));
+const names=['Rota Norte','Via Atlas','Expresso Horizonte','Cais Log','Vértice Cargo','Trilha Sul','Ponte Expressa','Orbe Entregas','Brava Log','Eixo Nacional','Lume Transporte','Farol Cargas'];
+const mods=['Econômica','Convencional','Expressa','Mesmo dia','Agendada','Carga fracionada'];
+insert('carriers',['id','name','service','region','min_zip','max_zip','max_weight','max_dimension','base','per_kg','extra','insurance','discount','days','prep','cutoff','active','restricted'],names.map((n,i)=>['carrier-'+i,n,mods[i%6],'Brasil',0,99999999,1000-i*35,250-i*5,12+i*2.7,1.1+i*.22,3+i*.4,.0015, i%3*.01,[5,3,2,0,3,6][i%6],i%6===3?0:1,16,1,JSON.stringify(i%3===0?['perigosa']:[])]));
+insert('coverage',['id','carrier_id','min_zip','max_zip','region'],Array.from({length:100},(_,i)=>['cov-'+i,'carrier-'+i%12,Math.floor(i/10)*10000000,Math.floor(i/10)*10000000+9999999,'Região '+Math.floor(i/10)]));
+insert('tariff_rules',['id','carrier_id','max_weight','multiplier'],Array.from({length:500},(_,i)=>['tar-'+i,'carrier-'+i%12,Math.floor(i/12)+1,1+Math.floor(i/12)*.002]));
+insert('holidays',['date','name'],[['2027-01-01','Confraternização'],['2027-04-21','Tiradentes'],['2027-05-01','Dia do Trabalho'],['2027-09-07','Independência'],['2027-10-12','Nossa Senhora Aparecida'],['2027-11-02','Finados'],['2027-11-15','Proclamação da República'],['2027-12-25','Natal']]);
+insert('invoices',['id','company_id','period','amount','status'],Array.from({length:300},(_,i)=>['inv-'+i,'co-'+i%50,new Date(Date.UTC(2026,11-Math.floor(i/50),1)).toISOString().slice(0,7),[0,49,149,399][i%4],i%9?'paga simulada':'pendente simulada']));
+insert('incidents',['id','title','status','detail','created_at'],Array.from({length:25},(_,i)=>['inc-'+i,['Manutenção programada','Latência no cálculo de prazos','Atualização de tarifas'][i%3],'resolvido','Ocorrência histórica sintética.',new Date(Date.now()-(i+1)*86400000*7).toISOString()]));
+statements.push("WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<19999) INSERT OR IGNORE INTO historical_quotes SELECT 'hq-'||i,'co-'||(i%50),'carrier-'||(i%12),round(18+(i*17%9000)/100.0,2),1+i%7,CASE i%4 WHEN 0 THEN 'Nordeste' WHEN 1 THEN 'Sudeste' WHEN 2 THEN 'Sul' ELSE 'Centro-Oeste' END,datetime('now','-'||(i%365)||' days') FROM n");
+statements.push("WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<49999) INSERT OR IGNORE INTO historical_requests SELECT 'hr-'||i,'co-'||(i%50),CASE WHEN i%97=0 THEN 429 ELSE 200 END,35+i*13%180,datetime('now','-'||(i%365)||' days') FROM n");
+writeFileSync('db/seed.sql',statements.join('\n-- @statement\n')+'\n');
+console.log(statements.length+' statements');
