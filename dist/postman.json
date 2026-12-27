@@ -1,0 +1,225 @@
+{
+  "info": {
+    "name": "Meridra API v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://meridra-gateway.lmxsds.workers.dev"
+    },
+    {
+      "key": "apiKey",
+      "value": ""
+    },
+    {
+      "key": "quoteId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Cotação completa",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/quotes",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"origin_zipcode\": \"58000000\",\n  \"destination_zipcode\": \"50000000\",\n  \"weight\": 2.5,\n  \"height\": 15,\n  \"width\": 20,\n  \"length\": 30,\n  \"declared_value\": 350,\n  \"volumes\": 1\n}"
+        }
+      }
+    },
+    {
+      "name": "Preços",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/prices",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"origin_zipcode\": \"58000000\",\n  \"destination_zipcode\": \"50000000\",\n  \"weight\": 2.5,\n  \"height\": 15,\n  \"width\": 20,\n  \"length\": 30,\n  \"declared_value\": 350,\n  \"volumes\": 1\n}"
+        }
+      }
+    },
+    {
+      "name": "Prazos",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/deadlines",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"origin_zipcode\": \"58000000\",\n  \"destination_zipcode\": \"50000000\",\n  \"weight\": 2.5,\n  \"height\": 15,\n  \"width\": 20,\n  \"length\": 30,\n  \"declared_value\": 350,\n  \"volumes\": 1\n}"
+        }
+      }
+    },
+    {
+      "name": "Cotações em lote",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/quotes/batch",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"items\": [\n    {\n      \"origin_zipcode\": \"58000000\",\n      \"destination_zipcode\": \"50000000\",\n      \"weight\": 2.5,\n      \"height\": 15,\n      \"width\": 20,\n      \"length\": 30,\n      \"declared_value\": 350,\n      \"volumes\": 1\n    }\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "Consultar cotação",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/quotes/{{quoteId}}"
+      }
+    },
+    {
+      "name": "Transportadoras",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/carriers"
+      }
+    },
+    {
+      "name": "Modalidades",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/services"
+      }
+    },
+    {
+      "name": "Cobertura",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/coverage"
+      }
+    },
+    {
+      "name": "Consumo",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/usage"
+      }
+    },
+    {
+      "name": "Limites",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/limits"
+      }
+    },
+    {
+      "name": "Estado do gateway",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/status"
+      }
+    }
+  ]
+}
